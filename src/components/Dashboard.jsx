@@ -1,81 +1,106 @@
 import { useEffect, useState } from "react";
-import {
-    LineChart,
-    Line,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip,
-    Legend,
-    ResponsiveContainer,
-} from "recharts";
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import api, { API_BASE, errMsg } from "../api";
 
+const RANGES = { daily: "Last 30 days", weekly: "Last 12 weeks", monthly: "Last 12 months", yearly: "Last 5 years" };
+const pct = (v) => (v == null ? "–" : `${v}%`);
+
 export default function Dashboard() {
-    const [summary, setSummary] = useState(null);
-    const [trend, setTrend] = useState([]);
-    const [error, setError] = useState("");
+    const [range, setRange] = useState("daily");
+    const [result, setResult] = useState({});
 
     useEffect(() => {
-        Promise.all([
-            api.get("/dashboard/summary"),
-            api.get("/dashboard/trend?days=14"),
-        ])
-            .then(([s, t]) => {
-                setSummary(s.data);
-                setTrend(t.data);
-            })
-            .catch((e) => setError(errMsg(e)));
-    }, []);
+        let active = true;
+        api.get("/analytics", { params: { range } })
+            .then((res) => active && setResult({ range, data: res.data }))
+            .catch((e) => active && setResult({ range, error: errMsg(e) }));
+        return () => { active = false; };
+    }, [range]);
 
-    if (error) return <p className="error">{error}</p>;
-    if (!summary) return <p>Loading...</p>;
+    const { data, error } = result;
+
+    const chart = (title, Chart, children) => (
+        <div className="chart-box">
+            <h3>{title}</h3>
+            <ResponsiveContainer width="100%" height={280}>
+                <Chart data={data.periods}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" />
+                    <YAxis />
+                    <Tooltip />
+                    <Legend />
+                    {children}
+                </Chart>
+            </ResponsiveContainer>
+        </div>
+    );
 
     return (
         <div>
-            <div className="cards">
-                <div className="card">
-                    <span>Plants</span>
-                    <strong>{summary.totalPlants}</strong>
-                </div>
-                <div className="card">
-                    <span>Actual (MWh)</span>
-                    <strong>{summary.totalActualMwh}</strong>
-                </div>
-                <div className="card">
-                    <span>Forecast (MWh)</span>
-                    <strong>{summary.totalForecastMwh}</strong>
-                </div>
-                <div className="card">
-                    <span>Deviation</span>
-                    <strong>{summary.overallDeviationPercent}%</strong>
-                </div>
-                <div className="card alert-card">
-                    <span>Alerts</span>
-                    <strong>{summary.alertCount}</strong>
-                </div>
+            <div className="tabs">
+                {Object.entries(RANGES).map(([key, label]) => (
+                    <button key={key} className={key === range ? "tab active" : "tab"} onClick={() => setRange(key)}>
+                        {label}
+                    </button>
+                ))}
             </div>
 
-            <h2>Actual vs Forecast (all plants, daily)</h2>
-            <div className="chart-box">
-                <ResponsiveContainer width="100%" height={320}>
-                    <LineChart data={trend}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="date" />
-                        <YAxis />
-                        <Tooltip />
-                        <Legend />
-                        <Line type="monotone" dataKey="actualMwh" name="Actual MWh" stroke="#16a34a" strokeWidth={2} />
-                        <Line type="monotone" dataKey="forecastMwh" name="Forecast MWh" stroke="#2563eb" strokeWidth={2} />
-                    </LineChart>
-                </ResponsiveContainer>
-            </div>
+            {result.range !== range && <p>Loading...</p>}
+            {result.range === range && error && <p className="error">{error}</p>}
+            {result.range === range && data && (
+                <>
+                    <div className="cards">
+                        {[
+                            ["Total plants", data.totalPlants],
+                            ["Installed capacity (MW)", data.capacityMw],
+                            ["Actual (MWh)", data.actual],
+                            ["Forecast (MWh)", data.forecast],
+                            ["Performance", pct(data.performance)],
+                            ["Capacity utilization", pct(data.utilization)],
+                            ["Alerts in period", data.alerts],
+                        ].map(([label, value]) => (
+                            <div className="card" key={label}>
+                                <span>{label}</span>
+                                <strong>{value}</strong>
+                            </div>
+                        ))}
+                    </div>
 
-            <p>
-                <a className="btn" href={`${API_BASE}/reports/generation.csv`}>
-                    Download CSV report
-                </a>
-            </p>
+                    {data.periods.length === 0 ? (
+                        <p className="chart-box">No records in this period.</p>
+                    ) : (
+                        <div className="chart-grid">
+                            {chart("Actual vs forecast (MWh)", LineChart, [
+                                <Line key="a" dataKey="actual" name="Actual" stroke="#16a34a" strokeWidth={2} />,
+                                <Line key="f" dataKey="forecast" name="Forecast" stroke="#14213d" strokeWidth={2} />,
+                            ])}
+                            {chart("Solar vs wind (MWh)", BarChart, [
+                                <Bar key="s" dataKey="solar" name="Solar" fill="#f59e0b" />,
+                                <Bar key="w" dataKey="wind" name="Wind" fill="#14213d" />,
+                            ])}
+                        </div>
+                    )}
+
+                    <h2>Plant performance ranking</h2>
+                    <div className="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Plant</th><th>Type</th><th>Actual MWh</th><th>Performance</th><th>Utilization</th></tr>
+                            </thead>
+                            <tbody>
+                                {data.ranking.map((p, i) => (
+                                    <tr key={p.id}>
+                                        <td>{i + 1}</td><td>{p.name}</td><td>{p.type}</td><td>{p.actual}</td>
+                                        <td>{pct(p.performance)}</td><td>{pct(p.utilization)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </>
+            )}
+
+            <p><a className="btn" href={`${API_BASE}/reports/generation.csv`}>Download CSV report</a></p>
         </div>
     );
 }

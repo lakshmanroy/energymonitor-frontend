@@ -10,13 +10,13 @@ export default function App() {
   const [tab, setTab] = useState("Dashboard");
 
   return (
-      <div className="container">
-        <h1>Renewable Energy Monitoring &amp; Forecasting</h1>
-        <nav className="tabs">
+      <div className="layout">
+        <nav className="sidebar">
+          <strong>Energy Monitor</strong>
           {TABS.map((t) => (
               <button
                   key={t}
-                  className={t === tab ? "tab active" : "tab"}
+                  className={t === tab ? "nav active" : "nav"}
                   onClick={() => setTab(t)}
               >
                 {t}
@@ -24,10 +24,14 @@ export default function App() {
           ))}
         </nav>
 
+        <main>
+        <h1>{tab}</h1>
+
         {tab === "Dashboard" && <Dashboard />}
         {tab === "Plants" && <Plants />}
         {tab === "Records" && <Records />}
         {tab === "Alerts" && <Alerts />}
+        </main>
       </div>
   );
 }
