@@ -13,6 +13,7 @@ export default function Plants() {
     const [plants, setPlants] = useState([]);
     const [form, setForm] = useState(emptyForm);
     const [error, setError] = useState("");
+    const [editId, setEditId] = useState(null);
 
     const load = () => {
         api
@@ -32,14 +33,15 @@ export default function Plants() {
     const handleSubmit = (e) => {
         e.preventDefault();
         setError("");
-        api
-            .post("/plants", {
+        const url = editId ? `/plants/${editId}` : "/plants";
+        api[editId ? "put" : "post"](url, {
                 ...form,
                 capacityMw: Number(form.capacityMw),
                 alertThresholdPercent: Number(form.alertThresholdPercent),
             })
             .then(() => {
                 setForm(emptyForm);
+                setEditId(null);
                 load();
             })
             .catch((err) => setError(errMsg(err)));
@@ -56,7 +58,7 @@ export default function Plants() {
 
     return (
         <div>
-            <h2>Add Plant</h2>
+            <h2>{editId ? "Edit Plant" : "Add Plant"}</h2>
             {error && <p className="error">{error}</p>}
             <form className="form" onSubmit={handleSubmit}>
                 <input name="name" placeholder="Plant name" value={form.name} onChange={handleChange} required />
@@ -67,7 +69,8 @@ export default function Plants() {
                 <input name="location" placeholder="Location" value={form.location} onChange={handleChange} required />
                 <input name="capacityMw" type="number" step="0.1" min="0.1" placeholder="Capacity (MW)" value={form.capacityMw} onChange={handleChange} required />
                 <input name="alertThresholdPercent" type="number" step="0.1" min="0.1" placeholder="Alert threshold %" value={form.alertThresholdPercent} onChange={handleChange} required />
-                <button className="btn" type="submit">Add</button>
+                <button className="btn" type="submit">{editId ? "Save" : "Add"}</button>
+                {editId && <button className="btn" type="button" onClick={() => { setEditId(null); setForm(emptyForm); }}>Cancel</button>}
             </form>
 
             <h2>Plants</h2>
@@ -91,6 +94,7 @@ export default function Plants() {
                         <td>{p.capacityMw}</td>
                         <td>{p.alertThresholdPercent}</td>
                         <td>
+                            <button className="btn" onClick={() => { setEditId(p.id); setForm(p); }}>Edit</button>{" "}
                             <button className="btn danger" onClick={() => handleDelete(p.id)}>Delete</button>
                         </td>
                     </tr>
